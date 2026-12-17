@@ -89,6 +89,9 @@ class Notify
     uri = URI(url)
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = uri.scheme == "https"
+    http.open_timeout = 10
+    http.read_timeout = 60
+    http.write_timeout = 60
     request = Net::HTTP::Post.new(uri.path, { 'Content-Type' => 'application/json' })
     request.body = payload.to_json
     response = http.request(request)
