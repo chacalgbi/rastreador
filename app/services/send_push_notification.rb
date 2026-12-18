@@ -18,6 +18,9 @@ class SendPushNotification
         begin
           Rails.logger.info("Enviando push notification para a subscription #{subscription.id}")
           send_web_push_notification(message, subscription, vapid_details)
+        rescue WebPush::ExpiredSubscription, WebPush::InvalidSubscription => e
+          remove_invalid_subscription(subscription, e)
+          next
         rescue StandardError => e
           msg = "Erro ao enviar push notification para a subscription #{subscription.id}: #{e.message}\nBacktrace:\n#{e.backtrace.first(3).join("\n")}\n"
           Rails.logger.error(msg)
@@ -43,6 +46,9 @@ class SendPushNotification
       Rails.logger.info("Enviando push notification para a subscription #{subscription.id}")
       send_web_push_notification(message, subscription, vapid_details)
       true
+    rescue WebPush::ExpiredSubscription, WebPush::InvalidSubscription => e
+      remove_invalid_subscription(subscription, e)
+      false
     rescue StandardError => e
       msg = "Erro ao enviar push notification para o subscription #{subscription.id}: #{e.message} Backtrace:\n#{e.backtrace.first(5).join("\n")}\n"
       Rails.logger.error(msg)
@@ -52,6 +58,15 @@ class SendPushNotification
   end
 
   private
+
+  # 410 (Gone) e 404 indicam que a subscrição não existe mais no serviço de push;
+  # removendo, o cliente pode assinar novamente.
+  def remove_invalid_subscription(subscription, error)
+    subscription.destroy
+    msg = "Subscription #{subscription.id} removida (#{error.class.name.demodulize}): #{error.message}"
+    Rails.logger.warn(msg)
+    SaveLog.new('push_notification_error', msg).save
+  end
 
   def active_push_subscriptions
     PushSubscription.where(subscribed: true)
